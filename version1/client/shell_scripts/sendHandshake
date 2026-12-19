@@ -1,26 +1,54 @@
 #! /bin/sh
 
-IPaddress=''
+IPaddress='ENTER YOUR SERVER IP'
+remote_password='ENTER YOUR SERVER PASSWORD'
 handshakeFile='outputs/handshake-01.cap'
 BSSIDFile='outputs/targetBSSID.txt'
 ESSIDFile='outputs/targetESSID.txt'
-remote_host="peter@$IPaddress"
-remote_crack_dir='/home/peter/Projects/crackPipe/fileBin'
-remote_password=''
-error_no_network="ssh: connect to host $IPaddress port 22: No route to host"
+remote_host="crackPipe@$IPaddress"
+remote_file='output_key.txt'
+remote_crack_dir='/home/crackPipe/Projects/crackPipe/fileBin'
+
+
+# Remove file from remote server (if it exists),
+# Prevents device from receiving previously cracked keys
+expect -c"
+	spawn ssh $remote_host
+	expect {
+		\"password:\" {
+			send -- \"$remote_password\r\"
+			expect \"*$\"
+			send -- \"rm -f $remote_crack_dir/$remote_file\r\"
+			expect \"*$\"
+			send -- \"exit\r\"
+			exit 0
+		}
+		\"*No route to host*\" { exit 1 }
+		timeout { exit 1 }
+		eof 	{ exit 1 }
+
+	}
+"
+
+# Send handshake data to server for cracking
 expect -c"
 	spawn scp $handshakeFile $BSSIDFile $ESSIDFile $remote_host:$remote_crack_dir
 	expect {
-		\"password:\" { send -- \"$remote_password\r \" 
-					expect \"targetESSID.txt*100%\" { exit 0 }
+		\"password:\" {
+			send -- \"$remote_password\r\" 
+			exp_continue
 		}
-
-		\"$error_no_network\" { exit 1 }
+		\"*No route to host*\"	{ exit 1 }
+		timeout 				{ exit 1 }
+		eof						{		 }
 
 	}
-	exit 1
+
+	set wait_result [wait]
+	set exit_status [lindex \$wait_result 3]
+
+	exit \$exit_status
 "
-expect_return_code=$?
 
 # Exit with return code of expect
-exit $expect_return_code
+exit $?
